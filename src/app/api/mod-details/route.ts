@@ -110,7 +110,37 @@ export async function GET(request: NextRequest) {
         u
       )
     );
-    const downloadUrl = directArchive || hostLink;
+    let assettoDbResolved: string | undefined;
+    if (!directArchive && !hostLink && host.includes('assetto-db.com')) {
+      const m = html.match(/href=["'](\/car\/[^"']+\/download)["']/i);
+      const dlPageUrl = m ? `https://assetto-db.com${m[1]}` : `${pageUrl.replace(/\/$/, '')}/download`;
+      try {
+        const dlRes = await fetch(dlPageUrl, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            Referer: pageUrl,
+          },
+          signal: AbortSignal.timeout(6000),
+        });
+        if (dlRes.ok) {
+          const dlHtml = await dlRes.text();
+          const dlLinks = [...dlHtml.matchAll(/href=["'](https?:\/\/[^"']+)["']/gi)].map(
+            (x) => x[1]
+          );
+          assettoDbResolved =
+            dlLinks.find((u) => /\.(7z|zip|rar)(\?.*)?$/i.test(u)) ||
+            dlLinks.find((u) =>
+              /(mega\.nz|mega\.co\.nz|drive\.google\.com|mediafire\.com|modsfire\.com|sharemods\.com|dropbox\.com|pixeldrain\.com|gofile\.io)/i.test(
+                u
+              )
+            );
+        }
+      } catch {
+        // ignore
+      }
+    }
+    const downloadUrl = directArchive || hostLink || assettoDbResolved;
     const dlInfo = downloadUrl ? classifyDownloadUrl(downloadUrl) : null;
 
     const result: ModDetailsResult = {
