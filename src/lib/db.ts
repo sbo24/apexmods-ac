@@ -1,8 +1,35 @@
 import { Pool } from 'pg';
 import type { ModItem } from './types';
 
+export interface ModPackItem {
+  id: string;
+  folderId?: string;
+  title: string;
+  category: 'cars' | 'tracks' | 'apps' | 'skins' | 'graphics';
+  brand?: string;
+  hp?: number;
+  imageUrl?: string | null;
+  downloadUrl?: string;
+  pageUrl?: string;
+  sourceName?: string;
+  installMethod?: 'cm-direct' | 'cm-host' | 'page-only';
+  needsResolve?: boolean;
+}
+
+export interface ModPack {
+  id: string;
+  name: string;
+  author: string;
+  description?: string;
+  items: ModPackItem[];
+  createdAt: string;
+}
+
 let pool: Pool | null = null;
 let initialized = false;
+
+// Ephemeral in-memory fallback when Postgres isn't connected yet
+const memoryPacks = new Map<string, ModPack>();
 
 export function hasDatabaseConfigured(): boolean {
   return Boolean(process.env.POSTGRES_URL || process.env.DATABASE_URL);
@@ -31,6 +58,16 @@ async function ensureSchema(db: Pool): Promise<void> {
       payload JSONB NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       PRIMARY KEY (id, kind)
+    );
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS mod_packs (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      author TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      items JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
   initialized = true;
@@ -90,4 +127,56 @@ export async function deleteLibraryMod(
     await db.query(`DELETE FROM saved_mods WHERE id = $1`, [id]);
   }
   return true;
+}
+
+export async function createModPack(pack: ModPack): Promise<{ storageMode: 'postgres' | 'memory' }> {
+  const db = getPool();
+  if (!db) {
+    memoryPacks.set(pack.id, pack);
+    return { storageMode: 'memory' };
+  }
+
+  await ensureSchema(db);
+  await db.query(
+    `INSERT INTO mod_packs (id, name, author, description, items, created_at)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+    [
+      pack.id,
+      pack.name,
+      pack.author,
+      pack.description || '',
+      JSON.stringify(pack.items),
+      pack.createdAt,
+    ]
+  );
+  return { storageMode: 'postgres' };
+}
+
+export async function getModPackById(id: string): Promise<ModPack | null> {
+  const db = getPool();
+  if (!db) {
+    return memoryPacks.get(id) || null;
+  }
+
+  await ensureSchema(db);
+  const res = await db.query<{
+    id: string;
+    name: string;
+    author: string;
+    description: string;
+    items: ModPackItem[];
+    created_at: Date;
+  }>(`SELECT id, name, author, description, items, created_at FROM mod_packs WHERE id = $1`, [id]);
+
+  const row = res.rows[0];
+  if (!row) return memoryPacks.get(id) || null;
+
+  return {
+    id: row.id,
+    name: row.name,
+    author: row.author,
+    description: row.description,
+    items: row.items,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+  };
 }

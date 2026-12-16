@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Flame,
   Database,
+  FolderSearch,
 } from 'lucide-react';
 import { buildContentManagerInstallUrl } from '@/lib/cm-protocol';
 import {
@@ -36,6 +37,7 @@ import { ModCard } from './ModCard';
 import { QuickInstallModal } from './QuickInstallModal';
 import { ModDetailModal } from './ModDetailModal';
 import { SetupGuideModal } from './SetupGuideModal';
+import { GarageScannerModal } from './GarageScannerModal';
 
 type TabKey = ModCategory | 'saved';
 
@@ -105,6 +107,8 @@ export function ModHubClient() {
 
   const [isQuickModalOpen, setIsQuickModalOpen] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [isGarageOpen, setIsGarageOpen] = useState(false);
+  const [installedHistory, setInstalledHistory] = useState<ModItem[]>([]);
   const [selectedMod, setSelectedMod] = useState<ModItem | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -304,6 +308,9 @@ export function ModHubClient() {
 
     const resolvedMod: ModItem = { ...mod, downloadUrl: targetDownloadUrl };
     setRecentlyInstalled((prev) => ({ ...prev, [mod.id]: true }));
+    setInstalledHistory((prev) =>
+      prev.some((m) => m.id === resolvedMod.id) ? prev : [resolvedMod, ...prev]
+    );
     setToast({ mod: resolvedMod, id: Date.now() });
 
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -437,11 +444,20 @@ export function ModHubClient() {
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
+              onClick={() => setIsGarageOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-200 transition-colors hover:bg-amber-500/20 cursor-pointer"
+            >
+              <FolderSearch className="h-4 w-4 text-amber-400" />
+              <span>Mi Garaje / Compartir</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setIsGuideOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-300 transition-colors hover:border-zinc-700 hover:text-white cursor-pointer"
             >
               <HelpCircle className="h-4 w-4 text-red-400" />
-              <span className="hidden sm:inline">¿Cómo funciona?</span>
+              <span className="hidden md:inline">¿Cómo funciona?</span>
             </button>
 
             <button
@@ -450,7 +466,7 @@ export function ModHubClient() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-red-950/40 transition-colors hover:bg-red-500 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>Instalar por URL</span>
+              <span className="hidden sm:inline">Instalar por URL</span>
             </button>
           </div>
         </div>
@@ -1023,6 +1039,15 @@ export function ModHubClient() {
       />
 
       <SetupGuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
+
+      <GarageScannerModal
+        isOpen={isGarageOpen}
+        onClose={() => setIsGarageOpen(false)}
+        installedFromApp={[
+          ...installedHistory,
+          ...savedModsList.filter((s) => !installedHistory.some((h) => h.id === s.id)),
+        ]}
+      />
 
       {/* Toast Notification */}
       {toast && (
